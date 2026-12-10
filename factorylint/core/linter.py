@@ -82,6 +82,9 @@ def lint_resource(
             return validator.validate(str(resource_path))
 
         case ADFResourceType.INTEGRATION_RUNTIME:
+            # Configs written before IR support have no block; don't fail them
+            if "integration_runtimes" not in rules.get("resources", {}):
+                return [], []
             validator = IntegrationRuntimeValidator(rules)
             return validator.validate(str(resource_path))
 

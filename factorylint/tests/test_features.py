@@ -54,6 +54,12 @@ class TestIntegrationRuntime:
         assert any("invalid type" in e for e in validator.validate(bad)[0])
 
 
+    def test_missing_config_block_is_skipped(self, tmp_path):
+        path = _write(tmp_path / "ir.json", {"name": "anything"})
+        rules = _minimal_rules_config()
+        assert linter.lint_resource(path, ADFResourceType.INTEGRATION_RUNTIME, rules) == ([], [])
+
+
 class TestActivityNames:
     def test_nested_activity_names_checked(self, tmp_path):
         rules = _rules(pipelines={"activities": {
