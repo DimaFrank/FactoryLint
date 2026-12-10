@@ -11,11 +11,13 @@ factorylint.egg-info/requires.txt
 factorylint.egg-info/top_level.txt
 factorylint/core/__init__.py
 factorylint/core/config_validator.py
+factorylint/core/fixer.py
 factorylint/core/linter.py
 factorylint/core/resources.py
 factorylint/core/validators.py
 factorylint/tests/__init__.py
 factorylint/tests/test_cli.py
 factorylint/tests/test_config_validator.py
+factorylint/tests/test_features.py
 factorylint/tests/test_linter.py
 factorylint/tests/test_validators.py
