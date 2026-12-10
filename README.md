@@ -17,6 +17,7 @@ It validates **pipelines, datasets, linked services, triggers, parameters, and v
   - Datasets
   - Linked Services
   - Triggers
+  - Integration Runtimes
   - Pipeline & Dataset Parameters
   - Pipeline Variables
 - ⚙️ **Fully configurable rules** via YAML or JSON
@@ -25,6 +26,8 @@ It validates **pipelines, datasets, linked services, triggers, parameters, and v
 - 💾 Machine-readable **JSON report output**
 - 🚀 Designed for **CI/CD usage**
 - 🛠 Simple, predictable CLI interface
+- 🔧 `--fix` auto-rename, ignore patterns, pre-commit hook
+- 🔐 Optional Key Vault, activity-name, dataset-format and trigger-reference checks
 
 ---
 
@@ -64,6 +67,49 @@ factorylint lint --config ./factorylint.yml --resources .
 | `--config`    | Path to rules configuration file (YAML or JSON) |
 | `--resources` | Root directory containing ADF resources         |
 | `--fail-fast` | Stop on first error                             |
+| `--ignore`    | Glob (relative to `--resources`) to skip; repeatable |
+| `--fix`       | Rename resources that only violate the `case` rule, updating references and file names |
+| `--dry-run`   | With `--fix`, show planned changes without writing |
+
+### Ignore patterns
+
+Skip files via `--ignore` or a top-level `ignore_patterns` list in the config:
+
+```yaml
+ignore_patterns:
+  - "pipeline/_Config/**"
+  - "dataset/experimental_*.json"
+```
+
+### Additional opt-in rules
+
+```yaml
+resources:
+  pipelines:
+    activities:                       # validates all activity names, including nested ones
+      enabled: true
+      naming: { case: "lower", pattern: "^[a-z_]+$" }
+  linked_services:
+    require_key_vault_secrets: true   # inline secrets must be AzureKeyVaultSecret references
+  datasets:
+    naming:
+      check_format_matches_type: true # e.g. *_PARQUET must be a Parquet dataset
+  triggers:
+    validate_pipeline_references: true # triggers may only reference existing pipelines
+  integration_runtimes:
+    enabled: true
+    naming: { prefix: "IR_", case: "upper", allowed_types: [SHIR, AZURE] }
+```
+
+### Pre-commit
+
+```yaml
+- repo: https://github.com/DimaFrank/FactoryLint
+  rev: v0.2.1
+  hooks:
+    - id: factorylint
+      args: ["--config", "factorylint.yml", "--resources", "."]
+```
 
 
 ## 🗂 Expected Folder Structure
@@ -74,6 +120,7 @@ pipeline/
 dataset/
 linkedService/
 trigger/
+integrationRuntime/
 ```
 Each folder may contain nested subdirectories.
 

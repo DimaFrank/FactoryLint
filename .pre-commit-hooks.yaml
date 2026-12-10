@@ -1,0 +1,8 @@
+- id: factorylint
+  name: FactoryLint
+  description: Lint Azure Data Factory resources for naming convention compliance
+  entry: factorylint lint
+  language: python
+  pass_filenames: false
+  files: \.json$
+  args: ["--config", "factorylint.yml", "--resources", "."]

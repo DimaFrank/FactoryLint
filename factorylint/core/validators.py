@@ -98,6 +98,57 @@ def _validate_names(names: List[str], naming: dict, entity_type: str) -> List[st
     return errors
 
 
+SECRET_PROPERTY_NAMES = {
+    "password", "connectionstring", "accountkey", "sastoken", "serviceprincipalkey",
+    "secretaccesskey", "apikey", "accesstoken", "clientsecret", "sasuri",
+}
+
+DATASET_TYPE_TO_FORMAT = {
+    "parquet": "PARQUET",
+    "delimitedtext": "CSV",
+    "json": "JSON",
+    "excel": "EXCEL",
+    "avro": "AVRO",
+    "binary": "BIN",
+    "xml": "XML",
+    "orc": "ORC",
+}
+
+
+def _iter_activities(activities: list):
+    """Yield every activity, descending into nested ForEach/If/Switch/Until containers."""
+    for activity in activities or []:
+        if not isinstance(activity, dict):
+            continue
+        yield activity
+        tp = activity.get("typeProperties", {}) or {}
+        nested = [tp.get("activities"), tp.get("ifTrueActivities"), tp.get("ifFalseActivities")]
+        default = tp.get("defaultActivities")
+        nested.append(default)
+        for case in tp.get("cases", []) or []:
+            nested.append(case.get("activities"))
+        for group in nested:
+            if group:
+                yield from _iter_activities(group)
+
+
+def _find_plaintext_secrets(node, path: str = "") -> List[str]:
+    """Return paths of secret-like properties that are not Key Vault references."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            child = f"{path}.{key}" if path else key
+            if key.lower() in SECRET_PROPERTY_NAMES:
+                if isinstance(value, dict):
+                    if value.get("type") != "AzureKeyVaultSecret":
+                        found.append(child)
+                elif isinstance(value, str) and value.strip():
+                    found.append(child)
+            elif isinstance(value, dict):
+                found.extend(_find_plaintext_secrets(value, child))
+    return found
+
+
 # =====================================================
 # Base Validator
 # =====================================================
@@ -232,6 +283,21 @@ class DatasetValidator(BaseValidator):
             params = dataset.get("properties", {}).get("parameters", {})
             errors.extend(_validate_names(list(params.keys()), self.param_rules.get("naming", {}), "Parameter"))
 
+        # -----------------------
+        # Format token must match dataset type
+        # -----------------------
+        if self.naming.get("check_format_matches_type", False):
+            ds_type = str(dataset.get("properties", {}).get("type", "")).lower()
+            expected = DATASET_TYPE_TO_FORMAT.get(ds_type)
+            sep = self.naming.get("separator", "_")
+            format_part = name.split(sep)[-1] if name else ""
+            known_formats = set(DATASET_TYPE_TO_FORMAT.values())
+            if expected and format_part in known_formats and format_part != expected:
+                errors.append(
+                    f"Dataset '{name}' format '{format_part}' does not match dataset type "
+                    f"'{dataset['properties']['type']}' (expected '{expected}')"
+                )
+
         return errors, skipped
 
 
@@ -339,6 +405,16 @@ class PipelineValidator(BaseValidator):
             errors.extend(_validate_names(list(variables.keys()), self.var_rules.get("naming", {}), "Variable"))
 
         # -----------------------
+        # Activity names
+        # -----------------------
+        activity_rules = self.rules.get("activities", {})
+        if activity_rules.get("enabled", False):
+            activity_names = [
+                a.get("name", "") for a in _iter_activities(pipeline.get("properties", {}).get("activities", []))
+            ]
+            errors.extend(_validate_names(activity_names, activity_rules.get("naming", {}), "Activity"))
+
+        # -----------------------
         # Annotations
         # -----------------------
         applies_to = self.annotation_rules.get("applies_to", [])
@@ -432,6 +508,18 @@ class LinkedServiceValidator(BaseValidator):
                     f"Linked Service '{name}' has invalid abbreviation '{abbr}'. "
                     f"Allowed: {allowed_abbr}"
                 )
+
+        # -----------------------
+        # Key Vault secrets
+        # -----------------------
+        if self.rules.get("require_key_vault_secrets", False):
+            ls_type = str(linked_service.get("properties", {}).get("type", ""))
+            if ls_type != "AzureKeyVault":
+                type_props = linked_service.get("properties", {}).get("typeProperties", {})
+                for secret_path in _find_plaintext_secrets(type_props):
+                    errors.append(
+                        f"Linked Service '{name}' stores '{secret_path}' inline; use an AzureKeyVaultSecret reference"
+                    )
 
         return errors, skipped
     
@@ -533,5 +621,49 @@ class TriggerValidator(BaseValidator):
         if self.annotation_rules.get("enabled", False) and "triggers" in applies_to:
             annotations = trigger.get("properties", {}).get("annotations", [])
             errors.extend(_validate_annotations(annotations, self.annotation_rules))
+
+        return errors, skipped
+
+
+# =====================================================
+# Integration Runtime Validator
+# =====================================================
+class IntegrationRuntimeValidator(BaseValidator):
+    """Validate Integration Runtime names"""
+
+    def __init__(self, rules: dict):
+        super().__init__(ResourceType.INTEGRATION_RUNTIME, rules)
+        self.naming = self.rules.get("naming", {})
+        self.enabled = self.rules.get("enabled", True)
+
+    def validate(self, runtime_file_path: str) -> Tuple[List[str], List[str]]:
+        errors = []
+        skipped = []
+
+        if not self.enabled:
+            return errors, skipped
+
+        runtime = self.load_resource(runtime_file_path)
+        name = runtime.get("name", "")
+
+        if not name:
+            return ["Integration Runtime name is missing"], skipped
+
+        errors.extend(_validate_names([name], self.naming, "Integration Runtime"))
+
+        sep = self.naming.get("separator", "_")
+        parts = name.split(sep)
+        min_parts = self.naming.get("min_separated_parts", 0)
+        max_parts = self.naming.get("max_separated_parts", float("inf"))
+        if not (min_parts <= len(parts) <= max_parts):
+            errors.append(
+                f"Integration Runtime '{name}' must have between {min_parts} and {max_parts} parts separated by '{sep}'"
+            )
+
+        allowed_types = self.naming.get("allowed_types", [])
+        if allowed_types and len(parts) > 1 and parts[1] not in allowed_types:
+            errors.append(
+                f"Integration Runtime '{name}' has invalid type '{parts[1]}'. Allowed: {allowed_types}"
+            )
 
         return errors, skipped

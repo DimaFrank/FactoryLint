@@ -40,7 +40,7 @@ Run this once before the first lint. Safe to run multiple times (`exist_ok=True`
 Lints all ADF resources in a directory against a rules config file.
 
 ```
-factorylint lint --config <config_path> --resources <resources_path> [--fail-fast]
+factorylint lint --config <config_path> --resources <resources_path> [--fail-fast] [--ignore <glob>]... [--fix [--dry-run]]
 ```
 
 **Options:**
@@ -50,6 +50,9 @@ factorylint lint --config <config_path> --resources <resources_path> [--fail-fas
 | `--config` | | ✅ | Path to the YAML or JSON rules config file |
 | `--resources` | | ✅ | Root directory of exported ADF resources |
 | `--fail-fast` | | ❌ | Exit with code 1 on the first file that has errors |
+| `--ignore` | | ❌ | Glob (relative to `--resources`) to skip; repeatable. Merged with `ignore_patterns` in the config |
+| `--fix` | | ❌ | Rename resources (and update references/files) that only violate the `case` rule |
+| `--dry-run` | | ❌ | With `--fix`, print the planned changes without writing |
 
 **Scanned subdirectories** (relative to `--resources`):
 
@@ -59,6 +62,18 @@ factorylint lint --config <config_path> --resources <resources_path> [--fail-fas
 | `dataset/**/*.json` | Datasets |
 | `linkedService/**/*.json` | Linked Services |
 | `trigger/**/*.json` | Triggers |
+| `integrationRuntime/**/*.json` | Integration Runtimes |
+
+**Additional rules** (all opt-in, set in the config):
+
+| Key | Effect |
+|-----|--------|
+| `resources.pipelines.activities` | Validate (nested) activity names with a `naming` block |
+| `resources.linked_services.require_key_vault_secrets` | Flag inline secrets; require `AzureKeyVaultSecret` references |
+| `resources.datasets.naming.check_format_matches_type` | Trailing format token must match the dataset type |
+| `resources.triggers.validate_pipeline_references` | Triggers may only reference existing pipelines |
+
+**Pre-commit:** this repo ships `.pre-commit-hooks.yaml` with a `factorylint` hook.
 
 **Exit codes:**
 
