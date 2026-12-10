@@ -7,6 +7,10 @@ version: 1.11
 description: >
   Enforces naming conventions and validation rules for Azure Data Factory resources.
 
+# Globs relative to --resources; matching files are skipped (also available as --ignore)
+ignore_patterns:
+  - "pipeline/_Config/**"
+
 resources:
 
   pipelines:
@@ -31,6 +35,11 @@ resources:
         - PROCESS
       description_required: true
       ignore_folder: "_Config"
+    activities:
+      enabled: false          # validate every activity name (including nested ones)
+      naming:
+        case: "any"
+        pattern: "^[A-Za-z][A-Za-z0-9_ ]*$"
 
   datasets:
     enabled: true
@@ -134,6 +143,7 @@ resources:
       min_separated_parts: 4
       max_separated_parts: 8
       description_required: false
+      check_format_matches_type: false   # trailing format token (e.g. PARQUET) must match dataset type
     description: >
       Dataset name structure:
       DS_<SOURCE>_<DETAIL>_<FORMAT>
@@ -164,6 +174,7 @@ resources:
       max_separated_parts: 5
       separator: "_"
       description_required: false
+    require_key_vault_secrets: false   # flag inline passwords/keys; require AzureKeyVaultSecret refs
     description: >
       Linked Services must start with "LS_" followed by a valid abbreviation (e.g. ADLS, SQL)
       and a descriptive suffix, all in uppercase.
@@ -189,6 +200,7 @@ resources:
         - QUARTERLY
         - REALTIME
       description_required: false
+    validate_pipeline_references: false   # every pipeline a trigger references must exist
     description: >
       Triggers must follow: TR_<TYPE>_<FREQUENCY>_<DESCRIPTION>
       Example: TR_SCHEDULE_DAILY_MES_IOT

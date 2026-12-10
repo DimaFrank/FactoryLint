@@ -59,7 +59,11 @@ def validate_annotations_config(annotations: dict) -> list:
 def validate_rules_config(config: dict) -> list:
     errors = []
 
-    # ---- Annotations (top-level) ----
+    if "ignore_patterns" in config:
+        ip = config["ignore_patterns"]
+        if not isinstance(ip, list) or not all(isinstance(p, str) for p in ip):
+            errors.append("ignore_patterns must be a list of strings")
+
     if "annotations" in config:
         errors.extend(validate_annotations_config(config["annotations"]))
 
